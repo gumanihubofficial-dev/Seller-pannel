@@ -1271,7 +1271,7 @@ function canRoleTransitionOrder(order, role, nextStatus){
   }
   if(role === "rider"){
     // Rider can ONLY pickup after Seller packed (Packing -> Dispatched) and deliver after dispatch (Dispatched/Picked Up -> Delivered)
-    if(nextStatus === "Dispatched") return cur === "Packing" && order?.packetConfirmed === true;
+    if(nextStatus === "Dispatched") return cur === "Packing" && order?.packetConfirmed === true && order?.assignedRiderUid === (getEffectiveRiderProfile()?.uid || currentUser?.uid);
     if(nextStatus === "Delivered") return (cur === "Dispatched" || cur === "Picked Up") && Boolean(order?.pickedUpBy);
     return false;
   }
@@ -1433,6 +1433,7 @@ function buildSideNavHtml(counts){
     { key:"home",       ico:"🏠", label:"Dashboard", cnt:"" },
     { key:"approvals", ico:"✅", label:"Approvals", cnt: (counts.riders||0)+(counts.sellers||0) },
     { key:"orders",    ico:"📦", label:"Pending Orders", cnt: counts.orders||0 },
+    { key:"obd",       ico:"🧾", label:"OBD Assignment", cnt: counts.obdReady ?? 0 },
     { key:"posters",   ico:"🖼️", label:"Poster Manager", cnt:"" },
     { key:"catalog",   ico:"📦", label:"Catalog", cnt: counts.catalog||0 },
     { key:"prices",    ico:"₹",  label:"Price Manager", cnt: "" },
@@ -1546,7 +1547,7 @@ function buildMobileBottomNav(){
   const isAdm = activePortal === "admin";
   const isSel = activePortal === "seller";
   const items = isAdm ? [
-    ["home","⌂","Home"],["orders","📦","Orders"],["approvals","✓","Approvals"],["catalog","＋","Catalog"],["prices","₹","Prices"],["payouts","💸","Payouts"],["coupons","🎟","Coupons"],["help","☏","Help"]
+    ["home","⌂","Home"],["orders","📦","Orders"],["obd","🧾","OBD"],["approvals","✓","Approvals"],["catalog","＋","Catalog"],["prices","₹","Prices"],["payouts","💸","Payouts"],["coupons","🎟","Coupons"],["help","☏","Help"]
   ] : isSel ? [
     ["orders","📦","Orders"],["upload","＋","Add"],["ledger","📒","Ledger"],["label","▦","Labels"]
   ] : [
@@ -1771,14 +1772,10 @@ async function loadRiderOrders(){
   if(!box || !db) return;
   try{
     // Security-rules-compatible reads: ready pickup queue + this Rider's assigned orders only.
-    const [pickupSnap, assignedSnap] = await Promise.all([
-      db.collection("gumaniHubOrders").where("status","==","Packing").where("packetConfirmed","==",true).limit(100).get(),
-      db.collection("gumaniHubOrders").where("assignedRiderUid","==",currentUser.uid).limit(100).get()
-    ]);
-    const unique = new Map();
-    [...pickupSnap.docs, ...assignedSnap.docs].forEach(d=>unique.set(d.id,{id:d.id,...d.data()}));
-    const all = Array.from(unique.values());
-    const pickupRows = all.filter(o=>["Confirmed","Packing"].includes(String(o.status||"")));
+    const assignedSnap = await db.collection("gumaniHubOrders").where("assignedRiderUid","==",currentUser.uid).limit(100).get();
+    const all = assignedSnap.docs.map(d=>({id:d.id,...d.data()}));
+    // OBD gate: only orders explicitly assigned by Admin are visible in the Rider pickup queue.
+    const pickupRows = all.filter(o=>String(o.status||"")==="Packing" && o.packetConfirmed===true && o.assignedRiderUid===currentUser.uid);
     const deliveryRows = all.filter(o=>{
       const st = String(o.status||"");
       if(st === "Dispatched" || st === "Picked Up" || st === "Out for delivery" || (st === "Delivery Failed" && o.redeliveryRequested === true)) return true;
@@ -1800,11 +1797,12 @@ function renderRiderOrdersRows(rows){
     const pickupQr = getOrderPickupQrToken(o, o.id);
     const st = String(o.status || "Pending");
     const isConfirmedLocked = st === "Confirmed";
-    const isPackingReady = st === "Packing" && o.packetConfirmed === true;
+    const isPackingReady = st === "Packing" && o.packetConfirmed === true && o.assignedRiderUid === currentUser?.uid;
     const isPicked = st === "Picked Up" || st === "Dispatched" || st === "Out for delivery";
     const isDelivered = st === "Delivered";
     const isFailed = st === "Delivery Failed";
-    const itemsText = (o.items||[]).map(i=>`${safe(i.name)} × ${i.qty}`).join(", ") || "Parcel";
+    function gkOrderItemLabel(i){return `${safe(i.name||'Item')} × ${Number(i.qty||1)}${i.selectedSize?` · Size ${safe(i.selectedSize)}`:''}${i.selectedColor?` · ${safe(i.selectedColor)}`:''}`;}
+const itemsText = (o.items||[]).map(gkOrderItemLabel).join(", ") || "Parcel";
     const riderPhone = o.dispatchedRiderPhone || o.assignedRiderPhone || (o.pickedUpBy === currentUser?.uid ? myRiderProfile?.phone : "") || "";
     const custPhone = String(o.customerPhone || "").trim();
     const telHref = formatPhoneHref(custPhone);
@@ -2291,13 +2289,40 @@ async function renderSellerPortal(box){
       <h2>Add Verified Product — ${safe(effSeller.shopName)}</h2>
       <div class="row-3">
         <label class="field"><span>Product Name *</span><input id="spName" placeholder="e.g. Chakki Atta" oninput="verifyAndPreviewCatalogUrl('sp')"></label>
-        <label class="field"><span>Grocery Category *</span><select id="spCat" onchange="verifyAndPreviewCatalogUrl('sp')">${catalogCategoryOptions('Grocery')}</select></label>
+        <label class="field"><span>Grocery Category *</span><select id="spCat" onchange="verifyAndPreviewCatalogUrl('sp');toggleGkClothingFields('sp')">${catalogCategoryOptions('Grocery')}</select></label>
         <label class="field"><span>Sell by</span><select id="spMeasureType" onchange="catalogMeasureChanged('sp')"><option value="weight" selected>Weight (KG)</option><option value="quantity">Quantity (Pieces)</option></select></label>
       </div>
       <div class="row-3">
         <label class="field"><span id="spMeasureLabel">Weight in KG (e.g. 0.1, 0.3, 0.5, 5, 6) *</span><input id="spMeasureValue" type="number" min="0.001" max="1000" step="0.001" value="1" oninput="verifyAndPreviewCatalogUrl('sp')"></label>
         <label class="field"><span>Price (₹) *</span><input id="spPrice" type="number" min="0.01" step="0.01" placeholder="265" oninput="verifyAndPreviewCatalogUrl('sp')"></label>
         <label class="field"><span>MRP (₹)</span><input id="spMrp" type="number" min="0" step="0.01" placeholder="295" oninput="verifyAndPreviewCatalogUrl('sp')"></label>
+      </div>
+      <div id="spClothingFields" class="card" style="display:none;margin:14px 0;background:#f8fbff;border:1px solid #cbdcf5">
+        <h3 style="margin-bottom:5px">👕 Clothing &amp; Fashion — Complete Details</h3>
+        <p class="sub">Clothing category चुनने पर ये fields भरें। हर size/colour की availability ग्राहक को दिखेगी।</p>
+        <div class="row-2">
+          <label class="field"><span>Brand / Label</span><input id="spClBrand" placeholder="Brand name"></label>
+          <label class="field"><span>For</span><select id="spClGender"><option value="Unisex">Unisex</option><option>Men</option><option>Women</option><option>Boys</option><option>Girls</option><option>Kids</option></select></label>
+        </div>
+        <label class="field"><span>Available Sizes (comma separated) *</span><input id="spClSizes" placeholder="S, M, L, XL, XXL or 28, 30, 32, 34"></label>
+        <label class="field"><span>Size-wise Stock (optional)</span><input id="spClSizeStock" placeholder="S:5, M:8, L:4, XL:2"></label>
+        <label class="field"><span>Available Colours *</span><input id="spClColors" placeholder="Black, Navy Blue, White, Red"></label>
+        <label class="field"><span>Colour-wise Stock (optional)</span><input id="spClColorStock" placeholder="Black:5, White:3, Red:2"></label>
+        <div class="row-2">
+          <label class="field"><span>Fabric / Material</span><input id="spClFabric" placeholder="100% Cotton, Denim, Rayon"></label>
+          <label class="field"><span>Fit</span><select id="spClFit"><option>Regular Fit</option><option>Slim Fit</option><option>Relaxed Fit</option><option>Oversized</option><option>Skinny Fit</option><option>Comfort Fit</option></select></label>
+        </div>
+        <div class="row-2">
+          <label class="field"><span>Pattern</span><input id="spClPattern" placeholder="Solid, Printed, Checked"></label>
+          <label class="field"><span>Occasion</span><input id="spClOccasion" placeholder="Casual, Formal, Party, Festive"></label>
+        </div>
+        <div class="row-2">
+          <label class="field"><span>Sleeve / Length</span><input id="spClSleeve" placeholder="Half sleeve, Full sleeve"></label>
+          <label class="field"><span>Care Instructions</span><input id="spClCare" placeholder="Machine wash / Hand wash"></label>
+        </div>
+        <label class="field"><span>Size &amp; Fit Guide</span><textarea id="spClSizeGuide" rows="2" placeholder="S: Chest 36 in, M: 38 in, L: 40 in..."></textarea></label>
+        <label class="field"><span>Detailed Description *</span><textarea id="spClLongDesc" rows="4" placeholder="Describe fabric, comfort, design, fit, use, included items and special features..."></textarea></label>
+        <small class="sub">Tip: Size/colour stock अलग-अलग दर्ज करें ताकि गलत availability न दिखे।</small>
       </div>
       <label class="field"><span>Product Photo *</span><input id="spFile" type="file" accept="image/*" onchange="previewCatalogFile('sp',this)"><small class="sub">Mobile gallery se photo select karein.</small></label>
       <label class="field"><span>Or Image URL (optional)</span><input id="spImg" placeholder="Optional direct HTTPS image URL" oninput="verifyAndPreviewCatalogUrl('sp')"></label>
@@ -2573,10 +2598,22 @@ function resetCatalogForm(prefix){
 }
 function catalogMeasureChanged(prefix){verifyAndPreviewCatalogUrl(prefix);}
 
+function toggleGkClothingFields(prefix){const cat=document.getElementById(prefix+'Cat')?.value||'';const box=document.getElementById(prefix+'ClothingFields');if(box)box.style.display=/cloth|fashion|apparel/i.test(cat)?'block':'none';}
+function gkReadClothingCatalog(prefix,category){
+  if(!/cloth|fashion|apparel/i.test(category))return {};
+  const val=id=>(document.getElementById(prefix+id)?.value||'').trim();
+  const list=x=>x.split(',').map(v=>v.trim()).filter(Boolean);
+  const sizes=list(val('ClSizes')),colors=list(val('ClColors'));
+  if(!sizes.length||!colors.length)throw new Error('Clothing के लिए कम से कम एक Size और एक Colour डालें।');
+  const parseStock=x=>Object.fromEntries(x.split(',').map(v=>v.split(':').map(z=>z.trim())).filter(a=>a.length===2&&a[0]).map(a=>[a[0],Math.max(0,parseInt(a[1],10)||0)]));
+  return {isClothing:true,brand:val('ClBrand'),gender:val('ClGender')||'Unisex',availableSizes:sizes,availableColors:colors,sizeStock:parseStock(val('ClSizeStock')),colorStock:parseStock(val('ClColorStock')),fabric:val('ClFabric'),fit:val('ClFit'),pattern:val('ClPattern'),occasion:val('ClOccasion'),sleeve:val('ClSleeve'),careInstructions:val('ClCare'),sizeGuide:val('ClSizeGuide'),description:val('ClLongDesc')||val('Desc'),variantInventory:sizes.flatMap(size=>colors.map(color=>({size,color,stock:parseStock(val('ClSizeStock'))[size]??parseStock(val('ClColorStock'))[color]??0})))};
+}
 async function sellerAddProduct(){
   const name=(document.getElementById('spName')?.value||'').trim(),category=(document.getElementById('spCat')?.value||'Grocery').trim();
   const measure=readCatalogMeasure('sp'),price=Number(document.getElementById('spPrice')?.value||0),mrpInput=Number(document.getElementById('spMrp')?.value||0);
   const description=(document.getElementById('spDesc')?.value||'').trim();
+  let clothingMeta;try{clothingMeta=gkReadClothingCatalog('sp',category)}catch(e){toast(e.message);return;}
+  const finalDescription=clothingMeta.isClothing?(clothingMeta.description||description):description;
   if(!name||!(price>0)){toast('Product name aur valid price dalein');return;}
   if(!measure.ok){toast(measure.reason);return;}
   const mrp=mrpInput>0?mrpInput:price;if(mrp<price){toast('MRP selling price se kam nahi ho sakta');return;}
@@ -2587,7 +2624,7 @@ async function sellerAddProduct(){
   try{
     const ref=db.collection('gumaniHubProducts').doc(),imageUrl=await uploadCatalogPhoto('sp',ref.id);
     const check=isStrictVerifiedImageUrl(imageUrl);if(!check.ok)throw new Error('Uploaded image URL verify nahi hua.');
-    await ref.set({name,category,unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,stock:'In Stock',outOfStock:false,sellerUid:currentUser.uid,sellerName:effSeller.shopName,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    await ref.set({name,category,unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description:finalDescription,...clothingMeta,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,stock:'In Stock',outOfStock:false,sellerUid:currentUser.uid,sellerName:effSeller.shopName,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
     setCatalogUploadState('sp','success',`Catalog upload ho gaya. Product ID: ${ref.id}`);toast('🎉 Aapka catalog upload ho chuka hai!');
     setTimeout(()=>{resetCatalogForm('sp');setCatalogUploadState('sp','success','Catalog customer panel par publish ho chuka hai.');},1800);
   }catch(err){console.error('Seller catalog upload failed',err);setCatalogUploadState('sp','error',err?.message||'Firebase save nahi ho paya. Storage/Firestore rules check karein.');toast('Catalog upload failed');}
@@ -2620,7 +2657,7 @@ async function loadSellerOrders(){
           ${isLocked ? `<span class="lock-pill">🔒 Locked</span>` : ""}
           <small>Tracking ID: <code>${safe(trk)}</code> · COD: <b>${money(o.subtotal||0)}</b></small>
           <small>${safe(o.customerName||'')} · ${safe(o.customerPhone||'')} · ${safe(o.village||'')}</small>
-          <small>Items: ${(o.items||[]).map(i=>`${safe(i.name)}x${i.qty}`).join(", ")}</small>
+          <small>Items: ${(o.items||[]).map(gkOrderItemLabel).join(", ")}</small>
         </div>
         <div class="actions-inline">
           <button type="button" class="btn btn-outline" onclick="openSellerLabel('${o.id}','${safe(trk)}')">Label</button>
@@ -2685,7 +2722,7 @@ async function openSellerLabel(orderId, trk){
   const qrToken = getOrderPickupQrToken(o, orderId);
   const trackingId = o.trackingId || trk || ("TRK-GK-" + orderId.slice(0,6).toUpperCase());
   const orderTime = formatOrderDateTime(o);
-  const itemsList = (o.items||[]).map(i=>`${safe(i.name)} × ${i.qty||1}`).join(", ") || "Parcel Item";
+  const itemsList = (o.items||[]).map(gkOrderItemLabel).join(", ") || "Parcel Item";
   const sellerName = mySellerProfile?.shopName || o.sellerName || "Gumani kart Store";
   const codAmt = money(o.subtotal || o.total || 0);
   const custName = o.customerName || "Customer";
@@ -2707,7 +2744,7 @@ async function openSellerLabel(orderId, trk){
           <div class="amz-row">
             <div>
               <div class="amz-lbl">Order ID</div>
-              <b>#${safe(orderId.slice(0,8).toUpperCase())}</b>
+              <b>#${safe(orderId.slice(0,8).toUpperCase())}</b>${window.gkExchangeOrderLabel?.(o)?`<div style="margin-top:4px;color:#7c3aed;font-size:10px;font-weight:800">${safe(window.gkExchangeOrderLabel(o))}</div>`:''}
             </div>
             <div style="text-align:right">
               <div class="amz-lbl">Tracking ID</div>
@@ -2917,7 +2954,11 @@ async function packAndRequestRider(orderId, trk){
   await withLoading(()=> db.collection("gumaniHubOrders").doc(orderId).update({
     status: "Packing",
     packetConfirmed: true,
-    riderRequested: true,
+    riderRequested: false,
+    obdStatus: "Awaiting Admin Assignment",
+    assignedRiderUid: firebase.firestore.FieldValue.delete(),
+    assignedRiderName: firebase.firestore.FieldValue.delete(),
+    assignedRiderPhone: firebase.firestore.FieldValue.delete(),
     trackingId: trk,
     qrToken: pickupQrToken,
     pickupQrToken,
@@ -2928,11 +2969,72 @@ async function packAndRequestRider(orderId, trk){
     packedAt: firebase.firestore.FieldValue.serverTimestamp(),
     "statusHistory.Packing": new Date().toISOString()
   }));
-  toast("Packet confirmed & sent to Rider Panel ✓");
+  toast("Packaging complete. Order sent to Admin OBD for rider assignment ✓");
   loadSellerOrders();
 }
 
 /* ================= ADMIN PORTAL ================= */
+
+function filterObdOrders(){
+  const box=document.getElementById("obdOrdersRows");
+  if(!box)return;
+  const q=(document.getElementById("obdSearch")?.value||"").trim().toLowerCase();
+  const state=document.getElementById("obdState")?.value||"";
+  const orders=window._gkObdOrders||[];
+  const riders=window._gkObdRiders||[];
+  const rows=orders.filter(o=>{
+    const hay=`${o.id} ${o.customerName||""} ${o.customerPhone||""} ${o.village||""} ${(o.items||[]).map(i=>i.name).join(" ")}`.toLowerCase();
+    return (!q||hay.includes(q)) && (!state || (state==="assigned"?!!o.assignedRiderUid:!o.assignedRiderUid));
+  });
+  box.innerHTML=rows.length?rows.map(o=>{
+    const assigned=!!o.assignedRiderUid;
+    const opts=riders.map(r=>`<option value="${safe(r.uid||r.id)}" ${o.assignedRiderUid===(r.uid||r.id)?"selected":""}>${safe(r.name||r.email||"Rider")} · ${safe(r.phone||"")}</option>`).join("");
+    return `<div class="list-item" style="align-items:flex-start">
+      <div style="flex:1;min-width:220px">
+        <b>Order #${safe(String(o.id).slice(0,8).toUpperCase())}</b>
+        <span class="badge ${assigned?"b-approved":"b-pending"}">${assigned?"Assigned":"Awaiting Assignment"}</span>
+        <small>Customer: <b>${safe(o.customerName||"Customer")}</b> · ${safe(o.customerPhone||"No phone")}</small>
+        <small>Parcel: ${(o.items||[]).map(i=>`${safe(i.name)} × ${safe(i.qty||1)}`).join(", ")||"Parcel"}</small>
+        <small>Village: ${safe(o.village||"—")} · Total: ${money(o.subtotal||0)}</small>
+        <small>Tracking: ${safe(o.trackingId||"—")}</small>
+        ${assigned?`<small>Current Rider: <b>${safe(o.assignedRiderName||"Rider")}</b> · ${safe(o.assignedRiderPhone||"")}</small>`:""}
+      </div>
+      <div style="min-width:220px;display:grid;gap:7px">
+        <select id="obd-rider-${safe(o.id)}" aria-label="Select rider"><option value="">Select approved Rider</option>${opts}</select>
+        <button type="button" class="btn btn-primary" onclick="assignObdRider('${safe(o.id)}')">${assigned?"Update Rider Assignment":"Assign to Rider"}</button>
+      </div>
+    </div>`;
+  }).join(""):"<p class='sub'>No packed orders waiting in OBD.</p>";
+}
+async function assignObdRider(orderId){
+  if(!db||!currentUser||!isAuthorizedAdmin(currentUser)){toast("Admin access required");return;}
+  const uid=document.getElementById("obd-rider-"+orderId)?.value||"";
+  if(!uid){toast("Please select an approved Rider");return;}
+  const rider=(window._gkObdRiders||[]).find(r=>String(r.uid||r.id)===String(uid));
+  if(!rider){toast("Approved Rider not found");return;}
+  try{
+    await withLoading(async()=>{
+      const ref=db.collection("gumaniHubOrders").doc(orderId);
+      const snap=await ref.get();
+      if(!snap.exists)throw new Error("Order not found");
+      const o=snap.data()||{};
+      if(String(o.status||"")!=="Packing"||o.packetConfirmed!==true)throw new Error("Only seller-packed orders can be assigned in OBD");
+      await ref.update({
+        assignedRiderUid:uid,
+        assignedRiderName:rider.name||rider.email||"Rider",
+        assignedRiderPhone:rider.phone||"",
+        assignedRiderId:rider.riderId||"",
+        riderRequested:true,
+        obdStatus:"Assigned",
+        obdAssignedAt:firebase.firestore.FieldValue.serverTimestamp(),
+        obdAssignedBy:currentUser.uid,
+        "statusHistory.OBD Assigned":new Date().toISOString()
+      });
+    });
+    toast("OBD assignment saved. This order is now visible only to the selected Rider ✓");
+    renderWorkspace();
+  }catch(e){console.error("OBD assignment failed",e);toast(e.message||"Could not assign Rider");}
+}
 
 async function loadCatalogOverrides(){
   if(!db) return;
@@ -3195,7 +3297,7 @@ async function renderAdminPortal(box){
 
     <div id="adminTabBody"></div>`;
   const todayDeliveredCount = orders.filter(isDeliveredToday).length;
-  window._gkSideCounts = { riders: rSnap.size, sellers: sSnap.size, orders: orders.length, catalog: BASE_CATALOG.length + pSnap.size, tickets: tSnap.size, todayDelivered: todayDeliveredCount };
+  window._gkSideCounts = { riders: rSnap.size, sellers: sSnap.size, orders: orders.length, catalog: BASE_CATALOG.length + pSnap.size, tickets: tSnap.size, todayDelivered: todayDeliveredCount, obdReady: orders.filter(o=>o.status==="Packing"&&o.packetConfirmed===true&&!o.assignedRiderUid).length };
   const sideRail = document.getElementById("gkSideRail");
   if (sideRail) {
     const tmp = document.createElement("div");
@@ -3279,6 +3381,30 @@ async function renderAdminPortal(box){
       <div id="admOrdersRows" class="verify-list"></div>
     </div>`;
     filterAdminOrdersDom();
+  }else if(adminTab === "obd"){
+    const ready = orders.filter(o=>String(o.status||"")==="Packing" && o.packetConfirmed===true);
+    const approved = ridersList.filter(r=>String(r.status||"").toLowerCase()==="approved");
+    window._gkObdOrders = ready;
+    window._gkObdRiders = approved;
+    tabBody.innerHTML = `<div class="card">
+      <div class="bar-head">
+        <div><h2 style="margin:0">🧾 Order Bounding Division (OBD)</h2>
+        <p class="sub" style="margin:3px 0 0">Seller की packaging पूरी होने के बाद parcel यहाँ आएगा। Admin जिस Rider को assign करेगा, सिर्फ उसी Rider को order मिलेगा।</p></div>
+        <button type="button" class="btn btn-outline" onclick="renderWorkspace()">↻ Refresh</button>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-tile"><small>Ready for OBD</small><b>${ready.filter(o=>!o.assignedRiderUid).length}</b></div>
+        <div class="stat-tile"><small>Assigned</small><b>${ready.filter(o=>!!o.assignedRiderUid).length}</b></div>
+        <div class="stat-tile"><small>Approved Riders</small><b>${approved.length}</b></div>
+      </div>
+      <div class="filter-bar" style="margin:12px 0">
+        <input id="obdSearch" placeholder="Search order, customer, village..." oninput="filterObdOrders()" />
+        <select id="obdState" onchange="filterObdOrders()"><option value="">All OBD Orders</option><option value="unassigned">Awaiting Assignment</option><option value="assigned">Assigned</option></select>
+      </div>
+      <div id="obdOrdersRows"></div>
+      ${approved.length ? "" : `<p class="sub">No approved Rider available. Approve a Rider first.</p>`}
+    </div>`;
+    filterObdOrders();
   }else if(adminTab === "posters"){
     tabBody.innerHTML = `<div class="card">
       <div class="bar-head"><div><h2 style="margin:0">Website Poster Manager</h2><p class="sub">Upload, publish, hide or remove promotional posters.</p></div><button type="button" class="btn btn-outline" onclick="loadAdminPosters()">Refresh</button></div>
@@ -3302,13 +3428,26 @@ async function renderAdminPortal(box){
       <h3>Upload New Catalog Item</h3>
       <div class="row-3">
         <label class="field"><span>Product Name *</span><input id="apName" placeholder="Product name" oninput="verifyAndPreviewCatalogUrl('ap')"></label>
-        <label class="field"><span>Grocery Category *</span><select id="apCat" onchange="verifyAndPreviewCatalogUrl('ap')">${catalogCategoryOptions('Grocery')}</select></label>
+        <label class="field"><span>Grocery Category *</span><select id="apCat" onchange="verifyAndPreviewCatalogUrl('ap');toggleGkClothingFields('ap')">${catalogCategoryOptions('Grocery')}</select></label>
         <label class="field"><span>Sell by</span><select id="apMeasureType" onchange="catalogMeasureChanged('ap')"><option value="weight" selected>Weight (KG)</option><option value="quantity">Quantity (Pieces)</option></select></label>
       </div>
       <div class="row-3">
         <label class="field"><span id="apMeasureLabel">Weight in KG (0.1, 0.3, 0.5, 5, 6) *</span><input id="apMeasureValue" type="number" min="0.001" max="1000" step="0.001" value="1" oninput="verifyAndPreviewCatalogUrl('ap')"></label>
         <label class="field"><span>Price (₹) *</span><input id="apPrice" type="number" min="0.01" step="0.01" placeholder="Price ₹" oninput="verifyAndPreviewCatalogUrl('ap')"></label>
         <label class="field"><span>MRP (₹)</span><input id="apMrp" type="number" min="0" step="0.01" placeholder="MRP ₹" oninput="verifyAndPreviewCatalogUrl('ap')"></label>
+      </div>
+      <div id="apClothingFields" class="card" style="display:none;margin:14px 0;background:#f8fbff;border:1px solid #cbdcf5">
+        <h3 style="margin-bottom:5px">👕 Clothing &amp; Fashion — Complete Details</h3><p class="sub">Clothing category चुनने पर ये details भरें।</p>
+        <div class="row-2"><label class="field"><span>Brand / Label</span><input id="apClBrand" placeholder="Brand name"></label><label class="field"><span>For</span><select id="apClGender"><option>Unisex</option><option>Men</option><option>Women</option><option>Boys</option><option>Girls</option><option>Kids</option></select></label></div>
+        <label class="field"><span>Available Sizes *</span><input id="apClSizes" placeholder="S, M, L, XL, XXL or 28, 30, 32"></label>
+        <label class="field"><span>Size-wise Stock</span><input id="apClSizeStock" placeholder="S:5, M:8, L:4"></label>
+        <label class="field"><span>Available Colours *</span><input id="apClColors" placeholder="Black, Navy Blue, White, Red"></label>
+        <label class="field"><span>Colour-wise Stock</span><input id="apClColorStock" placeholder="Black:5, White:3, Red:2"></label>
+        <div class="row-2"><label class="field"><span>Fabric / Material</span><input id="apClFabric" placeholder="Cotton, Denim, Rayon"></label><label class="field"><span>Fit</span><select id="apClFit"><option>Regular Fit</option><option>Slim Fit</option><option>Relaxed Fit</option><option>Oversized</option><option>Skinny Fit</option></select></label></div>
+        <div class="row-2"><label class="field"><span>Pattern</span><input id="apClPattern" placeholder="Solid, Printed, Checked"></label><label class="field"><span>Occasion</span><input id="apClOccasion" placeholder="Casual, Formal, Party"></label></div>
+        <div class="row-2"><label class="field"><span>Sleeve / Length</span><input id="apClSleeve" placeholder="Half sleeve, Full sleeve"></label><label class="field"><span>Care Instructions</span><input id="apClCare" placeholder="Machine wash / Hand wash"></label></div>
+        <label class="field"><span>Size &amp; Fit Guide</span><textarea id="apClSizeGuide" rows="2" placeholder="S: Chest 36 in, M: 38 in..."></textarea></label>
+        <label class="field"><span>Detailed Description *</span><textarea id="apClLongDesc" rows="4" placeholder="Fabric, comfort, design, fit, use and features..."></textarea></label>
       </div>
       <label class="field"><span>Product Photo *</span><input id="apFile" type="file" accept="image/*" onchange="previewCatalogFile('ap',this)"><small class="sub">Mobile gallery se photo select karein.</small></label>
       <label class="field"><span>Or Image URL (optional)</span><input id="apImg" placeholder="Optional direct HTTPS image URL" oninput="verifyAndPreviewCatalogUrl('ap')"></label>
@@ -3533,7 +3672,7 @@ function renderVerifyCardHtml(o, approvedRiders){
   const isCancelled = st === "Cancelled" || o.cancelledByCallVerification === true;
   const isDelivered = st === "Delivered";
   const isLocked = isCancelled || isDelivered || o.statusLocked === true;
-  const itemsText = (o.items||[]).map(i=>`${safe(i.name)} × ${i.qty||1}`).join(", ") || "Parcel Item";
+  const itemsText = (o.items||[]).map(gkOrderItemLabel).join(", ") || "Parcel Item";
   const phone = String(o.customerPhone || "").trim();
   const telHref = phone ? `tel:${safe(phone.replace(/[^0-9+]/g,""))}` : "";
   const badgeClass = isCancelled ? "b-cancelled" : isDelivered ? "b-delivered" : (st==="Confirmed"||st==="Packing"?"b-picked":"b-pending");
@@ -3676,6 +3815,8 @@ async function adminUploadProduct(){
   const name=(document.getElementById('apName')?.value||'').trim(),category=(document.getElementById('apCat')?.value||'Grocery').trim();
   const measure=readCatalogMeasure('ap'),price=Number(document.getElementById('apPrice')?.value||0),mrpInput=Number(document.getElementById('apMrp')?.value||0);
   const description=(document.getElementById('apDesc')?.value||'').trim();
+  let clothingMeta;try{clothingMeta=gkReadClothingCatalog('ap',category)}catch(e){toast(e.message);return;}
+  const finalDescription=clothingMeta.isClothing?(clothingMeta.description||description):description;
   if(!name||!(price>0)){toast('Product name aur valid price dalein');return;}
   if(!measure.ok){toast(measure.reason);return;}
   const mrp=mrpInput>0?mrpInput:price;if(mrp<price){toast('MRP selling price se kam nahi ho sakta');return;}
@@ -3686,7 +3827,7 @@ async function adminUploadProduct(){
   try{
     const ref=db.collection('gumaniHubProducts').doc(),imageUrl=await uploadCatalogPhoto('ap',ref.id);
     const check=isStrictVerifiedImageUrl(imageUrl);if(!check.ok)throw new Error('Uploaded image URL verify nahi hua.');
-    await ref.set({name,category,unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,stock:'In Stock',outOfStock:false,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    await ref.set({name,category,unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description:finalDescription,...clothingMeta,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,stock:'In Stock',outOfStock:false,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
     setCatalogUploadState('ap','success',`Catalog upload ho gaya. Product ID: ${ref.id}`);toast('🎉 Aapka catalog upload ho chuka hai!');
     setTimeout(()=>{resetCatalogForm('ap');setCatalogUploadState('ap','success','Catalog customer panel par publish ho chuka hai.');renderWorkspace();},1800);
   }catch(err){console.error('Admin catalog upload failed',err);setCatalogUploadState('ap','error',err?.message||'Firebase save nahi ho paya. Storage/Firestore rules check karein.');toast('Catalog upload failed');}
@@ -3956,6 +4097,10 @@ window.adminUploadProduct=async function(){const restaurantId=document.getElemen
 const obs=new MutationObserver(()=>{addRestaurantManager();addProductRestaurantSelector()});obs.observe(document.body,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',()=>{addRestaurantManager();addProductRestaurantSelector()});
 })();
 
+</script>
+<script>
+// Exchange orders use RT-prefixed IDs and follow the existing seller/rider fulfillment workflow.
+window.gkExchangeOrderLabel=function(order){return order&&(order.returnOrder||String(order.id||'').startsWith('RT'))?'EXCHANGE ORDER · RT TRACKING · ONE-TIME EXCHANGE · NO FURTHER RETURNS':'';};
 </script>
 </body>
 </html>
