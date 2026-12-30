@@ -631,7 +631,7 @@ body.in-panel .container{
 .gk-loader-overlay{z-index:1200;backdrop-filter:blur(5px);background:rgba(241,246,252,.72)!important}
 .gk-loader-overlay.show{display:flex!important}
 .gk-loader-overlay:after{content:"Gumani Kart is loading…";position:absolute;top:calc(50% + 42px);font:800 13px Manrope,Arial,sans-serif;color:#0f2744;letter-spacing:.2px}
-.gk-spinner-ring{width:42px!important;height:42px!important;border-width:4px!important}
+.gk-spinner-ring{width:38px!important;height:38px!important;border-width:3.5px!important}
 #adminTabBody>.card:first-child{margin-top:4px}
 #adminTabBody .stats-grid{margin-top:14px}
 @media(max-width:640px){
@@ -1287,6 +1287,9 @@ function toast(msg){
 }
 function money(n){ return "₹" + Number(n||0).toLocaleString("en-IN"); }
 function safe(v){ return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+// Shared order item formatter: used by Admin, Seller and Rider order views.
+function gkOrderItemLabel(i){ i=i||{}; return `${safe(i.name||'Item')} × ${Number(i.qty||1)}${i.selectedSize?` · Size ${safe(i.selectedSize)}`:''}${i.selectedColor?` · ${safe(i.selectedColor)}`:''}`; }
 function isAuthorizedAdmin(user){
   if(!user || !user.email) return false;
   return String(user.email).toLowerCase().trim() === "gumanihub.official@gmail.com";
@@ -1439,7 +1442,8 @@ function buildSideNavHtml(counts){
     { key:"prices",    ico:"₹",  label:"Price Manager", cnt: "" },
     { key:"payouts",   ico:"💸", label:"Rider Payouts", cnt: counts.todayDelivered ?? 0 },
     { key:"coupons",   ico:"🎟️", label:"Coupons", cnt: "" },
-    { key:"help",      ico:"🎧", label:"Help Desk", cnt: counts.tickets||0 }
+    { key:"help",      ico:"🎧", label:"Help Desk", cnt: counts.tickets||0 },
+    { key:"officeLocation", ico:"🏢", label:"Office Location", cnt:"" }
   ] : isSel ? [
     { key:"orders",    ico:"📦", label:"Order Confirm", cnt: counts.sellerOrders ?? "" },
     { key:"ledger",    ico:"📒", label:"Sent Ledger", cnt: "" },
@@ -4016,7 +4020,7 @@ renderWorkspace();
  // Native Android service can call this callback for every background location update.
  window.gkNativeLocationUpdate=function(coords){const id=window._gkActiveGpsOrderId;if(id)persistRiderLocation(id,coords).catch(e=>console.error('Native GPS save failed',e));};
  function showRiderMap(p){if(!window.L)return;const el=$('gkRiderMiniMap');if(!miniMap){miniMap=L.map(el).setView([p.lat,p.lng],16);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(miniMap)}miniMap.setView([p.lat,p.lng],16);if(riderMarker)riderMarker.setLatLng([p.lat,p.lng]);else riderMarker=L.marker([p.lat,p.lng]).addTo(miniMap).bindPopup('Your live location');setTimeout(()=>miniMap.invalidateSize(),200)}
- function refresh(){if(!currentUser||!db)return;if(activePortal==='admin'&&adminTabBodyReady())addOfficeCard();if(activePortal==='rider')addRiderCard()}
+ function refresh(){if(!currentUser||!db)return;if(activePortal==='admin'&&adminTabBodyReady()){if(adminTab==='officeLocation')addOfficeCard();else document.getElementById('gkOfficeGpsCard')?.remove()}if(activePortal==='rider')addRiderCard()}
  function adminTabBodyReady(){return !!document.getElementById('adminTabBody')}
  setInterval(refresh,1200);
 })();
@@ -4024,9 +4028,9 @@ renderWorkspace();
 
 <script>
 (function(){
- const css=`#gkCustomNoticeWrap{position:fixed;inset:0;z-index:999999;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(8,18,32,.48);backdrop-filter:blur(7px)}#gkCustomNotice{width:min(390px,100%);background:#fff;border:1px solid #e5edf5;border-radius:24px;box-shadow:0 24px 80px rgba(15,23,42,.25);padding:22px;font-family:inherit;animation:gkNoticeIn .22s ease-out}#gkCustomNotice .gk-n-icon{width:54px;height:54px;border-radius:18px;display:grid;place-items:center;font-size:25px;margin-bottom:14px;background:#eff6ff;color:#2563eb}#gkCustomNotice h3{margin:0 0 7px;font-size:19px;color:#10243b}#gkCustomNotice p{margin:0;color:#5b6b7e;font-size:13px;line-height:1.55;overflow-wrap:anywhere}#gkCustomNotice button{width:100%;border:0;border-radius:13px;background:#126b55;color:#fff;font-weight:800;padding:13px;margin-top:18px;font-size:14px}@keyframes gkNoticeIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}`;
+ const css=`#gkCustomNoticeWrap{position:fixed;inset:0;z-index:999999;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(8,18,32,.48);backdrop-filter:blur(7px)}#gkCustomNotice{width:min(390px,100%);background:#fff;border:1px solid #e5edf5;border-radius:24px;box-shadow:0 24px 80px rgba(15,23,42,.25);padding:24px;font-family:inherit;animation:gkNoticeIn .22s ease-out;text-align:center}#gkCustomNotice .gk-n-icon{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;font-size:34px;font-weight:900;margin:0 auto 15px;background:#eff6ff;color:#2563eb;border:5px solid #dbeafe;box-shadow:0 0 0 7px #eff6ff;animation:gkStatusPop .32s cubic-bezier(.2,.8,.2,1)}#gkCustomNotice .gk-n-icon.success{background:#dcfce7;color:#15803d;border-color:#bbf7d0;box-shadow:0 0 0 7px #f0fdf4}#gkCustomNotice .gk-n-icon.error{background:#fee2e2;color:#dc2626;border-color:#fecaca;box-shadow:0 0 0 7px #fef2f2}#gkCustomNotice .gk-n-icon.info{background:#eff6ff;color:#2563eb;border-color:#bfdbfe;box-shadow:0 0 0 7px #eff6ff}#gkCustomNotice h3{margin:0 0 7px;font-size:19px;color:#10243b}#gkCustomNotice p{margin:0;color:#5b6b7e;font-size:13px;line-height:1.55;overflow-wrap:anywhere}#gkCustomNotice button{width:100%;border:0;border-radius:13px;background:#126b55;color:#fff;font-weight:800;padding:13px;margin-top:18px;font-size:14px}@keyframes gkNoticeIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}@keyframes gkStatusPop{0%{transform:scale(.55);opacity:.4}75%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}`;
  const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);const wrap=document.createElement('div');wrap.id='gkCustomNoticeWrap';wrap.innerHTML='<div id="gkCustomNotice" role="alertdialog" aria-modal="true"><div class="gk-n-icon" id="gkNoticeIcon">✓</div><h3 id="gkNoticeTitle">Gumani Kart</h3><p id="gkNoticeText"></p><button type="button" id="gkNoticeOk">Okay</button></div>';document.body.appendChild(wrap);
- function popup(title,msg,type='info'){const i=document.getElementById('gkNoticeIcon');i.textContent=type==='error'?'!':type==='success'?'✓':'i';i.style.background=type==='error'?'#fff1f2':type==='success'?'#ecfdf5':'#eff6ff';i.style.color=type==='error'?'#be123c':type==='success'?'#047857':'#2563eb';document.getElementById('gkNoticeTitle').textContent=title;document.getElementById('gkNoticeText').textContent=String(msg||'');wrap.style.display='flex';}
+ function popup(title,msg,type='info'){const i=document.getElementById('gkNoticeIcon');const kind=type==='error'?'error':type==='success'?'success':'info';i.className='gk-n-icon '+kind;i.textContent=kind==='error'?'×':kind==='success'?'✓':'…';document.getElementById('gkNoticeTitle').textContent=title;document.getElementById('gkNoticeText').textContent=String(msg||'');wrap.style.display='flex';}
  document.getElementById('gkNoticeOk').onclick=()=>wrap.style.display='none';wrap.addEventListener('click',e=>{if(e.target===wrap)wrap.style.display='none'});window.gkCustomPopup=popup;
  const gpsErrorObserver=new MutationObserver(records=>{for(const rec of records){const el=rec.target.nodeType===1?rec.target:rec.target.parentElement;if(!el)continue;const box=el.closest('#gkOfficeGpsStatus,#gkRiderGpsStatus');if(!box)continue;const msg=box.textContent||'';if(/failed|error|permission denied|could not|not available/i.test(msg)&&box.dataset.lastPopup!==msg){box.dataset.lastPopup=msg;popup('GPS / Firebase Error',msg,'error');}}});gpsErrorObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
  window.toast=function(m){m=String(m||'');const bad=/fail|error|denied|could not|invalid|blocked|permission/i.test(m),good=/success|uploaded|saved|updated ✓|verified/i.test(m);popup(bad?'Something needs attention':good?'Success':'Gumani Kart',m,bad?'error':good?'success':'info');};
