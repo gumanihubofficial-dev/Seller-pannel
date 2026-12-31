@@ -710,6 +710,8 @@ body.gk-fixed-portal #portalWorkspace{padding-top:4px}
 </style>
 </head>
 <body>
+<div id="gkSplash"><div class="gk-logo">GK</div><b>Gumani Kart</b><i></i></div>
+<script>(function(){var t=Date.now(),d=function(){setTimeout(function(){var e=document.getElementById('gkSplash');if(e)e.remove()},Math.max(0,1500-(Date.now()-t)))};addEventListener('load',d);setTimeout(d,5000)})()</script>
 <header class="topbar">
   <div class="brand">
     <div class="brand-badge">GK</div>
@@ -726,29 +728,6 @@ body.gk-fixed-portal #portalWorkspace{padding-top:4px}
 </header>
 
 <main class="container">
-  <div class="gk-splash">
-    <div class="gk-anim-mark">GK<span class="gk-anim-ring"></span></div>
-    <div class="gk-splash-copy">
-      <b>Gumani kart Control Hub</b>
-      <small>Clean Operations Portal</small>
-    </div>
-  </div>
-  <!-- 3 PORTAL LOGOS ON ENTRY -->
-  <section class="portal-grid" id="portalPicker">
-    <button type="button" class="portal-card rider active" id="card-rider" onclick="selectPortal('rider')">
-      <div class="portal-ico">🛵</div>
-      <b>Rider Panel</b>
-    </button>
-    <button type="button" class="portal-card seller" id="card-seller" onclick="selectPortal('seller')">
-      <div class="portal-ico">🏪</div>
-      <b>Seller Panel</b>
-    </button>
-    <button type="button" class="portal-card admin" id="card-admin" onclick="selectPortal('admin')">
-      <div class="portal-ico">🛡️</div>
-      <b>Admin Panel</b>
-    </button>
-  </section>
-
   <div id="portalWorkspace"></div>
 </main>
 
@@ -1567,19 +1546,14 @@ function renderWorkspace(){
   const box = document.getElementById("portalWorkspace");
   const panelMeta = {
     rider: { icon:"🛵", name:"Rider Panel", desc:"Gmail login → Registration & Admin Approval → QR Pickup → QR Scan + Signature Delivery" },
-    seller:{ icon:"🏪", name:"Seller Panel", desc:"Gmail login → Store Registration Form → Admin Approval → Catalog & Order Desk" },
+    seller:{ icon:"🏪", name:"Seller Panel", desc:"Gmail login → Store Registration Form → Approval → Catalog & Order Desk" },
     admin: { icon:"🛡️", name:"Admin Panel", desc:"Authorized Gmail (gumanihub.official@gmail.com) only → Approvals, Coupons, Prices, Status Fix, Catalog & Help Desk" }
   };
   const meta = panelMeta[activePortal] || panelMeta.rider;
   if(!currentUser){
     document.body.classList.remove("in-panel");
     toggleSideDrawer(false);
-    box.innerHTML = `<div class="card auth-box">
-      <div style="font-size:38px;margin-bottom:6px">${meta.icon}</div>
-      <h2>${meta.name} — Gmail Login</h2>
-      <p class="sub">${meta.desc}</p>
-      <button type="button" class="google-btn" onclick="googleLogin()"><span class="g-mark">G</span> Sign in with Gmail to Open ${meta.name}</button>
-    </div>`;
+    box.innerHTML = `<section class="gk-login"><div class="gk-logo">GK</div><h2>Gumani Kart Seller</h2><p>Apni dukaan ko online sambhalein</p><ul><li><svg class="gk-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></svg><b>Orders</b><small>Pack karein, status dekhein</small></li><li><svg class="gk-ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><b>Catalog</b><small>Product aur photo daalein</small></li><li><svg class="gk-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 3v18M12 8h4M12 12h4"/></svg><b>Ledger</b><small>Hisaab ek jagah</small></li><li><svg class="gk-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V3h9l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/></svg><b>Labels</b><small>Parcel label banayein</small></li></ul><button type="button" class="gk-google" onclick="googleLogin()"><span>G</span> Gmail se shuru karein</button></section>`;
     return;
   }
   document.body.classList.add("in-panel");
@@ -2265,7 +2239,7 @@ async function renderSellerPortal(box){
   if(!effSeller){
     box.innerHTML = `<div class="card" style="max-width:620px;margin:0 auto">
       <h2>Seller Registration Form</h2>
-      <p class="sub">Gmail <b>${safe(currentUser.email)}</b> se apni shop register karein. Admin approval ke baad Seller Panel khulega.</p>
+      <p class="sub">Gmail <b>${safe(currentUser.email)}</b> se apni shop register karein. Approval ke baad Seller Panel khulega.</p>
       <div class="row-2">
         <label class="field"><span>Shop / Store Name *</span><input id="sShop" placeholder="e.g. Gumani Kirana Store"></label>
         <label class="field"><span>Owner Name *</span><input id="sOwner" value="${safe(currentUser.displayName||'')}" placeholder="Owner name"></label>
@@ -2275,7 +2249,7 @@ async function renderSellerPortal(box){
         <label class="field"><span>Village / Market *</span><input id="sMarket" value="Gumani Bazar" placeholder="Market area"></label>
       </div>
       <label class="field"><span>GST Number (Optional for now)</span><input id="sGst" maxlength="15" placeholder="Enter GSTIN if available" autocapitalize="characters"></label>
-      <button type="button" class="btn btn-primary" onclick="submitSellerRegistration()">Submit Seller Form for Approval</button>
+      <button type="button" class="btn btn-primary" onclick="submitSellerRegistration()">Submit Form</button>
     </div>`;
     return;
   }
@@ -2624,14 +2598,14 @@ async function sellerAddProduct(){
   if(!document.getElementById('spFile')?.files?.[0]&&!(document.getElementById('spImg')?.value||'').trim()){toast('Product photo select karein');return;}
   const discountPct=mrp>0?Math.round(((mrp-price)/mrp)*100):0;
   const summary=`${name} (${measure.unit}) · ${category} · ${money(price)} · ${discountPct}% OFF · ${description||'Verified local catalog item'}`;
-  setCatalogUploadState('sp','loading','Product aur photo upload ho rahe hain. Kripya page band na karein.');
+  setCatalogUploadState('sp','loading','Upload ho raha hai. Page band na karein.');
   try{
     const ref=db.collection('gumaniHubProducts').doc(),imageUrl=await uploadCatalogPhoto('sp',ref.id);
     const check=isStrictVerifiedImageUrl(imageUrl);if(!check.ok)throw new Error('Uploaded image URL verify nahi hua.');
     await ref.set({name,category,unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description:finalDescription,...clothingMeta,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,stock:'In Stock',outOfStock:false,sellerUid:currentUser.uid,sellerName:effSeller.shopName,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
-    setCatalogUploadState('sp','success',`Catalog upload ho gaya. Product ID: ${ref.id}`);toast('🎉 Aapka catalog upload ho chuka hai!');
-    setTimeout(()=>{resetCatalogForm('sp');setCatalogUploadState('sp','success','Catalog customer panel par publish ho chuka hai.');},1800);
-  }catch(err){console.error('Seller catalog upload failed',err);setCatalogUploadState('sp','error',err?.message||'Firebase save nahi ho paya. Storage/Firestore rules check karein.');toast('Catalog upload failed');}
+    setCatalogUploadState('sp','success','Upload successful');gkPop(true,'Upload successful');
+    setTimeout(()=>{resetCatalogForm('sp');setCatalogUploadState('sp','success','Upload successful');},1800);
+  }catch(err){console.error('Seller catalog upload failed',err);setCatalogUploadState('sp','error','Upload nahi ho paya');gkPop(false,'Upload nahi hua','Internet check karke dobara try karein.');}
 }
 
 function shouldHideFromSellerQueue(order){
@@ -4105,6 +4079,114 @@ const obs=new MutationObserver(()=>{addRestaurantManager();addProductRestaurantS
 <script>
 // Exchange orders use RT-prefixed IDs and follow the existing seller/rider fulfillment workflow.
 window.gkExchangeOrderLabel=function(order){return order&&(order.returnOrder||String(order.id||'').startsWith('RT'))?'EXCHANGE ORDER · RT TRACKING · ONE-TIME EXCHANGE · NO FURTHER RETURNS':'';};
+</script>
+<style id="gk-seller-ui">
+#gkSplash{position:fixed;inset:0;z-index:2147483646;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(145deg,#2a0f5e,#6d28d9);color:#fff;font:900 22px sans-serif}
+.gk-logo{width:96px;height:96px;border-radius:28px;display:grid;place-items:center;background:linear-gradient(135deg,#ffe066,#ff8a00);color:#2a0f5e;font:900 44px sans-serif;box-shadow:0 0 40px #ffc92888}
+#gkSplash i{width:32px;height:32px;border:4px solid #fff3;border-top-color:#ffe066;border-radius:50%;animation:gkS .8s linear infinite}@keyframes gkS{to{transform:rotate(360deg)}}
+body.gk-seller{background:linear-gradient(180deg,#f3eeff,#fff8ee) fixed!important}
+body.gk-seller #portalWorkspace .card{background:#fff!important;border:1px solid #e6dcff!important;border-radius:20px!important;box-shadow:0 10px 26px #4c1d9517!important}
+body.gk-seller #portalWorkspace h2{margin:-4px 0 12px;padding:14px 16px;border-radius:16px;background:linear-gradient(115deg,#3b1486,#7c3aed);color:#fff!important;overflow-wrap:anywhere}
+body.gk-seller #portalWorkspace .field>span{font-weight:800;color:#3b1486}
+body.gk-seller #portalWorkspace :is(input:not([type=checkbox],[type=radio]),select,textarea){width:100%;box-sizing:border-box;padding:13px 14px;border:2px solid #e6dcff!important;border-radius:14px!important;background:#fbfaff!important;color:#1e1b4b;font-size:16px}
+body.gk-seller #portalWorkspace :is(input,select,textarea):focus{outline:0;border-color:#7c3aed!important;box-shadow:0 0 0 4px #7c3aed26}
+body.gk-seller .btn-primary{position:relative;overflow:hidden;background:linear-gradient(135deg,#ff9500,#ff5e3a)!important;border:0!important;color:#fff!important;border-radius:14px!important;padding:13px 20px;font-weight:900;box-shadow:0 8px 18px #ff6a0050}
+body.gk-seller .btn-primary::after{content:"";position:absolute;inset:0 auto 0 -60%;width:35%;background:linear-gradient(90deg,transparent,#fff7,transparent);transform:skewX(-20deg);animation:gkG 2.8s infinite}@keyframes gkG{45%,100%{left:140%}}
+body.gk-seller .gk-mobile-bottom-nav{background:#fff!important;border-top:2px solid #e6dcff}
+body.gk-seller .gk-mobile-bottom-nav button.active{background:linear-gradient(135deg,#3b1486,#7c3aed)!important;color:#fff!important;border-radius:14px}
+.gk-ni{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.gk-welcome{margin:0 0 14px;padding:24px 18px;border-radius:24px;text-align:center;background:linear-gradient(145deg,#2a0f5e,#7c3aed);color:#fff}
+.gk-welcome .gk-logo{width:72px;height:72px;font-size:32px;margin:0 auto 10px}.gk-welcome b{display:block;font-size:22px}
+.gk-chips{display:flex;flex-wrap:wrap;gap:7px;margin:6px 0 12px}
+.gk-chips button{min-width:46px;padding:10px 12px;border:2px solid #e6dcff;border-radius:12px;background:#fff;color:#3b1486;font-weight:800}
+.gk-chips button.on{background:#6d28d9;border-color:#6d28d9;color:#fff}
+#gkPop{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;padding:20px;background:#12082bcc}
+#gkPop>div{width:min(340px,100%);padding:30px 20px;border-radius:28px;background:#fff;text-align:center;color:#1e1b4b}
+#gkPop i{width:110px;height:110px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:#16a34a;color:#fff;font:900 60px sans-serif;font-style:normal;animation:gkIn .4s ease-out}
+#gkPop.bad i{background:#dc2626}#gkPop b{display:block;font-size:24px}#gkPop p{margin:8px 0 18px}
+#gkPop button{width:100%;padding:14px;border:0;border-radius:14px;background:#3b1486;color:#fff;font-weight:900;font-size:16px}
+@keyframes gkIn{from{transform:scale(.3)}}
+@media(prefers-reduced-motion:reduce){body.gk-seller .btn-primary::after{display:none}#gkPop i{animation:none}}
+</style>
+<style id="gk-new-ux">
+body.gk-seller .topbar{background:#fff!important;border:0!important;box-shadow:0 4px 18px #2a0f5e14;padding:12px 14px;flex-wrap:wrap;gap:8px}
+body.gk-seller .topbar h1{color:#2a0f5e!important;font-size:17px}body.gk-seller .topbar small{color:#7c3aed!important}
+body.gk-seller .brand-badge{background:linear-gradient(135deg,#ffe066,#ff8a00)!important;color:#2a0f5e!important;border-radius:14px}
+body.gk-fixed-portal .topbar .top-actions,body.gk-seller .topbar .top-actions{display:flex!important;flex-wrap:wrap;gap:6px}
+body.gk-seller #authActionBtn{display:none!important}
+body.gk-seller .top-actions .pill-btn{background:#f3eeff!important;color:#3b1486!important;border:0!important;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+body.gk-seller:not(.in-panel) .topbar{display:none!important}
+.gk-login{max-width:440px;margin:0 auto;padding:36px 18px 26px;border-radius:30px;text-align:center;color:#fff;background:radial-gradient(circle at 80% 0,#a855f7,transparent 55%),#2a0f5e}
+.gk-login .gk-logo{margin:0 auto 14px}.gk-login h2{margin:0;font-size:26px;color:#fff}.gk-login p{opacity:.85}
+.gk-login ul{list-style:none;margin:20px 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gk-login li{padding:14px 8px;border-radius:18px;background:#ffffff17;border:1px solid #ffffff2b}
+.gk-login li svg{width:30px;height:30px;color:#ffe066}.gk-login li b,.gk-login li small{display:block}.gk-login li small{font-size:11px;opacity:.8}
+.gk-google{width:100%;padding:15px;border:0;border-radius:16px;background:#fff;color:#2a0f5e;font-weight:900;font-size:16px}
+.gk-google span{color:#4285f4;font-size:19px;margin-right:6px}
+.gk-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 14px}
+.gk-quick button{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;padding:12px 2px;border:0;border-radius:18px;background:#fff;color:#3b1486;font-weight:800;font-size:11px;box-shadow:0 6px 14px #4c1d951c}
+.gk-quick button.on{background:linear-gradient(135deg,#3b1486,#7c3aed);color:#ffe066}
+</style>
+<script id="gk-seller-js">
+function gkPop(ok,title,msg){
+  document.getElementById('gkPop')?.remove();
+  const d=document.createElement('div');d.id='gkPop';d.className=ok?'':'bad';d.setAttribute('role','alertdialog');
+  d.innerHTML='<div><i>'+(ok?'✓':'!')+'</i><b></b><p></p><button type="button">OK</button></div>';
+  d.querySelector('b').textContent=title;d.querySelector('p').textContent=msg||'';
+  d.querySelector('button').onclick=()=>d.remove();document.body.appendChild(d);
+}
+(function(){
+const isSel=()=>typeof activePortal!=='undefined'&&activePortal==='seller';
+document.addEventListener('change',e=>{
+  const i=e.target;if(!isSel()||i.type!=='file'||/json/.test(i.accept))return;
+  const f=i.files&&i.files[0];if(!f)return;
+  const kb=f.size/1024;
+  if(kb>=100&&kb<=200)return;
+  i.value='';e.stopImmediatePropagation();
+  const box=document.getElementById('spPreviewBox');if(box&&i.id==='spFile')box.innerHTML='';
+  gkPop(false,kb>200?'Photo bahut badi hai':'Photo bahut chhoti hai','Aapki photo '+(kb>200?Math.ceil(kb):Math.floor(kb))+' KB ki hai. 100 KB se 200 KB ke beech ki photo chunein.');
+},true);
+const P={'📦':'<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>','＋':'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>','📒':'<path d="M5 3h14v18H5zM9 3v18M12 8h4M12 12h4"/>','▦':'<path d="M3 12V3h9l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>'};
+P['🏷']=P['🏷️']=P['▦'];P['➕']=P['＋'];P['📋']=P['📒'];
+function icons(){
+  document.querySelectorAll('.gk-mobile-bottom-nav button,.gk-nav-list button').forEach(b=>{
+    const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);let n;const hit=[];
+    while(n=w.nextNode()){const k=n.nodeValue.trim();if(P[k])hit.push([n,k]);}
+    hit.forEach(([n,k])=>{const t=document.createElement('template');t.innerHTML='<svg class="gk-ni" viewBox="0 0 24 24" aria-hidden="true">'+P[k]+'</svg>';n.replaceWith(t.content);});
+  });
+}
+function chips(id,list){
+  const inp=document.getElementById(id);if(!inp||inp.dataset.chips)return;inp.dataset.chips=1;
+  const d=document.createElement('div');d.className='gk-chips';
+  list.forEach(v=>{const b=document.createElement('button');b.type='button';b.textContent=v;
+    b.onclick=()=>{const c=inp.value.split(',').map(x=>x.trim()).filter(Boolean);const at=c.indexOf(v);at<0?c.push(v):c.splice(at,1);inp.value=c.join(', ');sync();};d.appendChild(b);});
+  function sync(){const c=inp.value.split(',').map(x=>x.trim());[...d.children].forEach(b=>b.classList.toggle('on',c.includes(b.textContent)));}
+  inp.addEventListener('input',sync);inp.closest('label').after(d);
+}
+function paint(){
+  const on=isSel();document.body.classList.toggle('gk-seller',on);
+  if(!on)return;
+  const box=document.getElementById('portalWorkspace');
+  chips('spClSizes',['XS','S','M','L','XL','XXL','3XL','28','30','32','34','36','38','40','Free Size']);
+  chips('spClColors',['Black','White','Blue','Navy Blue','Red','Green','Yellow','Pink','Grey','Brown']);
+  const u=document.getElementById('spImg');if(u){u.value='';u.closest('label').style.display='none';}
+  const file=document.getElementById('spFile');
+  if(file){const h=file.parentElement.querySelector('small');if(h&&!h.dataset.kb){h.dataset.kb=1;h.textContent='Photo 100 KB se 200 KB ke beech honi chahiye.';}
+    document.querySelector('[onclick="verifyAndPreviewCatalogUrl(\'sp\')"]')?.remove();}
+  if(currentUser&&!box.querySelector('.gk-quick')&&document.querySelector('.gk-mobile-bottom-nav')){
+    const q=document.createElement('nav');q.className='gk-quick';
+    [['orders','📦','Orders'],['upload','＋','Add'],['ledger','📒','Ledger'],['label','▦','Labels']].forEach(([k,i,t])=>{
+      const b=document.createElement('button');b.type='button';if(sellerTab===k)b.className='on';
+      b.innerHTML='<svg class="gk-ni" viewBox="0 0 24 24" aria-hidden="true">'+P[i]+'</svg><span>'+t+'</span>';
+      b.onclick=()=>switchSideSection('seller',k);q.appendChild(b);});
+    box.prepend(q);
+  }
+  icons();
+}
+let wait=false;
+new MutationObserver(()=>{if(wait)return;wait=true;requestAnimationFrame(()=>{wait=false;paint();});}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+paint();
+})();
 </script>
 </body>
 </html>
