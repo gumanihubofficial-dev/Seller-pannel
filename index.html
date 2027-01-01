@@ -2602,6 +2602,8 @@ function gkReadClothingCatalog(prefix,category){
   return {isClothing:true,brand:val('ClBrand'),gender:val('ClGender')||'Unisex',availableSizes:sizes,availableColors:colors,sizeStock:parseStock(val('ClSizeStock')),colorStock:parseStock(val('ClColorStock')),fabric:val('ClFabric'),fit:val('ClFit'),pattern:val('ClPattern'),occasion:val('ClOccasion'),sleeve:val('ClSleeve'),careInstructions:val('ClCare'),sizeGuide:val('ClSizeGuide'),description:val('ClLongDesc')||val('Desc'),variantInventory:sizes.flatMap(size=>colors.map(color=>({size,color,stock:parseStock(val('ClSizeStock'))[size]??parseStock(val('ClColorStock'))[color]??0})))};
 }
 async function sellerAddProduct(){
+  const effSeller=getEffectiveSellerProfile();
+  if(!currentUser||!effSeller){gkPop(false,'Upload nahi hua','Pehle seller account se login karein.');return;}
   const name=(document.getElementById('spName')?.value||'').trim(),category=(document.getElementById('spCat')?.value||'Grocery').trim();
   const measure=readCatalogMeasure('sp'),price=Number(document.getElementById('spPrice')?.value||0),mrpInput=Number(document.getElementById('spMrp')?.value||0);
   const description=(document.getElementById('spDesc')?.value||'').trim();
@@ -2617,10 +2619,10 @@ async function sellerAddProduct(){
   try{
     const ref=db.collection('gumaniHubProducts').doc(),imageUrl=await uploadCatalogPhoto('sp',ref.id);
     const check=isStrictVerifiedImageUrl(imageUrl);if(!check.ok)throw new Error('Uploaded image URL verify nahi hua.');
-    await ref.set({name,category,unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description:finalDescription,...clothingMeta,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,stock:'In Stock',outOfStock:false,sellerUid:currentUser.uid,sellerName:effSeller.shopName,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    await ref.set({name,category,unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description:finalDescription,...clothingMeta,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,published:true,stock:'In Stock',outOfStock:false,sellerUid:currentUser.uid,sellerName:effSeller.shopName,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
     setCatalogUploadState('sp','success','Upload successful');gkPop(true,'Upload successful');
     setTimeout(()=>{resetCatalogForm('sp');setCatalogUploadState('sp','success','Upload successful');},1800);
-  }catch(err){console.error('Seller catalog upload failed',err);setCatalogUploadState('sp','error','Upload nahi ho paya');gkPop(false,'Upload nahi hua','Internet check karke dobara try karein.');}
+  }catch(err){console.error('Seller catalog upload failed',err);setCatalogUploadState('sp','error','Upload nahi ho paya');gkPop(false,'Upload nahi hua',err?.message||'Internet check karke dobara try karein.');}
 }
 
 function shouldHideFromSellerQueue(order){
