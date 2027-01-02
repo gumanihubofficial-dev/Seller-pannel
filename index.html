@@ -2619,7 +2619,7 @@ async function sellerAddProduct(){
   try{
     const ref=db.collection('gumaniHubProducts').doc(),imageUrl=await uploadCatalogPhoto('sp',ref.id);
     const check=isStrictVerifiedImageUrl(imageUrl);if(!check.ok)throw new Error('Uploaded image URL verify nahi hua.');
-    await ref.set({name,category,unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description:finalDescription,...clothingMeta,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,published:true,stock:'In Stock',outOfStock:false,sellerUid:currentUser.uid,sellerName:effSeller.shopName,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    await ref.set({name,category,subCategory:gkSub('sp'),unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description:finalDescription,...clothingMeta,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,published:true,stock:'In Stock',outOfStock:false,sellerUid:currentUser.uid,sellerName:effSeller.shopName,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
     setCatalogUploadState('sp','success','Upload successful');gkPop(true,'Upload successful');
     setTimeout(()=>{resetCatalogForm('sp');setCatalogUploadState('sp','success','Upload successful');},1800);
   }catch(err){console.error('Seller catalog upload failed',err);setCatalogUploadState('sp','error','Upload nahi ho paya');gkPop(false,'Upload nahi hua',err?.message||'Internet check karke dobara try karein.');}
@@ -3822,7 +3822,7 @@ async function adminUploadProduct(){
   try{
     const ref=db.collection('gumaniHubProducts').doc(),imageUrl=await uploadCatalogPhoto('ap',ref.id);
     const check=isStrictVerifiedImageUrl(imageUrl);if(!check.ok)throw new Error('Uploaded image URL verify nahi hua.');
-    await ref.set({name,category,unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description:finalDescription,...clothingMeta,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,stock:'In Stock',outOfStock:false,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    await ref.set({name,category,subCategory:gkSub('ap'),unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description:finalDescription,...clothingMeta,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,stock:'In Stock',outOfStock:false,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
     setCatalogUploadState('ap','success',`Catalog upload ho gaya. Product ID: ${ref.id}`);toast('🎉 Aapka catalog upload ho chuka hai!');
     setTimeout(()=>{resetCatalogForm('ap');setCatalogUploadState('ap','success','Catalog customer panel par publish ho chuka hai.');renderWorkspace();},1800);
   }catch(err){console.error('Admin catalog upload failed',err);setCatalogUploadState('ap','error',err?.message||'Firebase save nahi ho paya. Storage/Firestore rules check karein.');toast('Catalog upload failed');}
@@ -4040,9 +4040,9 @@ renderWorkspace();
    const ref=db.collection('gumaniHubProducts').doc();let imageUrl=typed;
    if(file){const uploaded=await uploadToCloudinary(file,`gumani-kart/catalog/${ref.id}`,msg=>setCatalogUploadState('ap','loading',msg));imageUrl=uploaded.url;}
    const check=isStrictVerifiedImageUrl(imageUrl);if(!check.ok)throw new Error(check.reason||'Image URL verify नहीं हुआ।');
-   const data={name,category,unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,published:true,stock:'In Stock',outOfStock:false,createdAt:firebase.firestore.FieldValue.serverTimestamp(),updatedAt:firebase.firestore.FieldValue.serverTimestamp(),createdBy:currentUser.uid};
+   const data={name,category,subCategory:gkSub('ap'),unit:measure.unit,measureType:measure.measureType,measureValue:measure.measureValue,quantity:measure.quantity,weightKg:measure.weightKg,price,mrp,discountPct,description,summary,img:imageUrl,image:imageUrl,imageUrl,imageId:ref.id,imgVerified:true,active:true,published:true,stock:'In Stock',outOfStock:false,createdAt:firebase.firestore.FieldValue.serverTimestamp(),updatedAt:firebase.firestore.FieldValue.serverTimestamp(),createdBy:currentUser.uid};
    setCatalogUploadState('ap','loading','Photo complete · Firestore में Product सेव हो रहा है…');await ref.set(data);const verify=await ref.get();if(!verify.exists||verify.data()?.active!==true)throw new Error('Firestore write के बाद Product verification नहीं हुआ।');
-   setCatalogUploadState('ap','success',`UPLOAD SUCCESSFUL · Product ID: ${ref.id} · Customer Catalog में Active`);popup('Catalog Uploaded Successfully',`${name} Firebase Firestore में सेव और verify हो गया। Product ID: ${ref.id}`,'success');
+   setCatalogUploadState('ap','success',`UPLOAD SUCCESSFUL · Product ID: ${ref.id} · Customer Catalog में Active`);document.getElementById('gkCustomNoticeWrap').style.display='none';gkPop(true,'Upload successful',name+' कैटलॉग में जुड़ गया');
    setTimeout(()=>{resetCatalogForm('ap');setCatalogUploadState('ap','success',`Last upload successful · ${ref.id}`);if(typeof renderWorkspace==='function')renderWorkspace();},1800);
   }catch(e){console.error('Catalog upload failed:',e);const code=e?.code||'unknown';const msg=`${e?.message||'Unknown error'}${code!=='unknown'?' ('+code+')':''}`;setCatalogUploadState('ap','error',msg);popup('Catalog Upload Failed',msg,'error');}
   finally{if(btn){btn.disabled=false;btn.textContent='＋ Upload Catalog';}}
@@ -4203,6 +4203,121 @@ function paint(){
 let wait=false;
 new MutationObserver(()=>{if(wait)return;wait=true;requestAnimationFrame(()=>{wait=false;paint();});}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
 paint();
+})();
+</script>
+<style id="gk-wz-css">
+.gkwz{max-width:620px;margin:0 auto}
+.gkwz-dots{display:flex;gap:6px;margin:12px 0 18px}
+.gkwz-dots span{flex:1;text-align:center;font-size:11px;font-weight:800;color:#64748b}
+.gkwz-dots i{display:grid;place-items:center;width:34px;height:34px;margin:0 auto 4px;border-radius:50%;background:#e2e8f0;font-style:normal}
+.gkwz-dots .on i{background:#1769c2;color:#fff;box-shadow:0 0 0 4px #1769c233}
+.gkwz-dots .done i{background:#15803d;color:#fff}
+.gkwz-nav{display:flex;gap:10px;margin-top:16px}.gkwz-nav button{flex:1;min-height:48px}
+.gkwz-err{color:#b91c1c;font-weight:800;font-size:13px;margin-top:8px}
+.gkwz-review{display:grid;gap:8px;padding:14px;border:1px solid #cbdcf5;border-radius:16px;background:#f8fbff;color:#0f172a;overflow-wrap:anywhere}
+.gkwz-review img{width:100%;max-height:220px;object-fit:contain}
+</style>
+<script id="gk-wz-js">
+(function(){
+const CATS=['Atta & Flour','Rice & Dal','Oil & Ghee','Spices & Salt','Sugar, Dry Fruits & Pooja','Grocery','Fruits & Vegetables','Fresh Fruits','Fresh Vegetables','Dairy & Eggs','Breakfast & Spreads','Biscuits & Bakery','Snacks & Namkeen','Noodles & Pasta','Beverages & Tea','Personal Care','Cosmetic & Makeup','Baby Care','Home Care & Cleaning','Clothing & Fashion','Electronics','Medicines','Restaurant Food'];
+const base=window.getGkCatalogCategories;
+window.getGkCatalogCategories=()=>[...new Set([...CATS,...(base?base():[])])];
+const $=id=>document.getElementById(id);
+const TITLES=['नाम','कीमत','कैटेगरी','फोटो','जाँच'];
+function build(p){
+  const name=$(p+'Name');if(!name)return;
+  const card=name.closest('.card');if(!card||card.dataset.wz)return;card.dataset.wz='1';card.classList.add('gkwz');
+  const lab=k=>$(p+k)?.closest('label');
+  const dots=document.createElement('div');dots.className='gkwz-dots';
+  dots.innerHTML=TITLES.map((t,i)=>`<span><i>${i+1}</i>${t}</span>`).join('');
+  const steps=TITLES.map(()=>document.createElement('div'));
+  const put=(i,...els)=>els.forEach(e=>e&&steps[i].appendChild(e));
+  const cat=$(p+'Cat'),btn=$(p+'UploadBtn'),row=btn.closest('.actions-inline')||btn;
+  cat.innerHTML='<option value="">— कैटेगरी चुनें —</option>'+getGkCatalogCategories().map(c=>`<option>${c.replace(/&/g,'&amp;')}</option>`).join('');
+  lab('Cat').querySelector('span').textContent='Product Category *';
+  const rows=[...card.querySelectorAll(':scope>.row-3')];
+  put(0,lab('Name'),lab('Desc'));
+  put(1,lab('MeasureType'),lab('MeasureValue'),lab('Price'),lab('Mrp'));
+  put(2,lab('Cat'),$('gkFoodRestaurantWrap')&&p==='ap'?$('gkFoodRestaurantWrap'):null,$(p+'ClothingFields'));
+  put(3,lab('File'),lab('Img'),$(p+'PreviewBox'));
+  const review=document.createElement('div');review.className='gkwz-review';
+  put(4,review,$(p+'UploadStatus'),row);
+  rows.forEach(r=>{if(!r.children.length)r.remove()});
+  const err=document.createElement('div');err.className='gkwz-err';
+  const nav=document.createElement('div');nav.className='gkwz-nav';
+  nav.innerHTML='<button type="button" class="btn btn-outline">← पीछे</button><button type="button" class="btn btn-primary">आगे →</button>';
+  const [back,next]=nav.children;
+  const anchor=card.querySelector(':scope>h2,:scope>h3');
+  anchor.after(dots,...steps,err,nav);
+  const rest=[];for(let n=nav.nextSibling;n;n=n.nextSibling)rest.push(n);
+  let at=0;
+  const v=k=>($(p+k)?.value||'').trim();
+  function check(i){
+    if(i===0){if(!v('Name'))return 'प्रोडक्ट का नाम भरें';if(!v('Desc'))return 'प्रोडक्ट की जानकारी भरें'}
+    if(i===1){const m=readCatalogMeasure(p);if(!m.ok)return m.reason;if(!(+v('Price')>0))return 'सही कीमत भरें';if(+v('Mrp')>0&&+v('Mrp')<+v('Price'))return 'MRP कीमत से कम नहीं हो सकता'}
+    if(i===2){if(!v('Cat'))return 'कैटेगरी चुनें';if(!gkSub(p))return 'सब-कैटेगरी चुनें';try{gkReadClothingCatalog(p,v('Cat'))}catch(e){return e.message}}
+    if(i===3&&!$(p+'File')?.files?.[0]&&!v('Img'))return 'प्रोडक्ट की फोटो चुनें';
+    return '';
+  }
+  function show(i){
+    at=i;err.textContent='';
+    steps.forEach((s,n)=>s.hidden=n!==i);
+    [...dots.children].forEach((d,n)=>{d.className=n<i?'done':n===i?'on':'';d.firstChild.textContent=n<i?'✓':n+1});
+    back.hidden=i===0;next.hidden=i===4;
+    if(i===4){
+      review.textContent='';
+      const f=$(p+'File')?.files?.[0],src=f?URL.createObjectURL(f):v('Img');
+      const img=document.createElement('img');img.src=src;img.alt='';review.appendChild(img);
+      [['नाम',v('Name')],['जानकारी',v('Desc')],['कैटेगरी',v('Cat')+' › '+gkSub(p)],['मात्रा',readCatalogMeasure(p).unit],['कीमत','₹'+v('Price')],['MRP','₹'+(v('Mrp')||v('Price'))]].forEach(([k,x])=>{const d=document.createElement('div'),b=document.createElement('b');b.textContent=k+': ';d.append(b,x);review.appendChild(d)});
+    }
+  }
+  back.onclick=()=>show(at-1);
+  next.onclick=()=>{const m=check(at);if(m){err.textContent=m;return}show(at+1)};
+  card.gkReset=()=>{cat.value='';toggleGkClothingFields(p);card.querySelectorAll('[id^="'+p+'Cl"]').forEach(e=>{if(e.matches('input,textarea'))e.value=''});show(0)};
+  show(0);
+}
+const oldReset=window.resetCatalogForm;
+window.resetCatalogForm=p=>{oldReset(p);$(p+'Name')?.closest('.card')?.gkReset?.()};
+const run=()=>{build('sp');build('ap')};
+new MutationObserver(run).observe(document.body,{childList:true,subtree:true});run();
+})();
+</script>
+<script id="gk-sub-js">
+(function(){
+const S=Object.fromEntries(`Atta & Flour:गेहूँ आटा,मैदा,बेसन,सूजी,मल्टीग्रेन आटा,चावल आटा
+Rice & Dal:बासमती चावल,सादा चावल,अरहर दाल,मूंग दाल,चना दाल,मसूर दाल,उड़द दाल,राजमा/छोले
+Oil & Ghee:सरसों तेल,रिफाइंड तेल,नारियल तेल,देसी घी,वनस्पति
+Spices & Salt:साबुत मसाले,पिसे मसाले,नमक,अचार,सॉस
+Sugar, Dry Fruits & Pooja:चीनी/गुड़,काजू,बादाम,किशमिश,खजूर,अखरोट,पूजा सामान
+Grocery:राशन पैक,अनाज,पैकेट फूड
+Fruits & Vegetables:ताज़े फल,ताज़ी सब्ज़ी,ड्राई फ्रूट,पत्तेदार साग
+Fresh Fruits:केला,सेब,आम,संतरा,अंगूर,अनार,पपीता,अमरूद,तरबूज,अन्य मौसमी फल
+Fresh Vegetables:आलू,प्याज़,टमाटर,हरी सब्ज़ी,साग,अदरक/लहसुन/मिर्च
+Dairy & Eggs:दूध,दही,पनीर,मक्खन,चीज़,अंडे
+Breakfast & Spreads:कॉर्नफ्लेक्स,ओट्स,जैम,शहद,पीनट बटर
+Biscuits & Bakery:बिस्कुट,ब्रेड,केक,रस्क,कुकीज़
+Snacks & Namkeen:नमकीन,चिप्स,भुजिया,चॉकलेट/मिठाई
+Noodles & Pasta:नूडल्स,पास्ता,सेवई,सूप
+Beverages & Tea:चाय,कॉफ़ी,जूस,कोल्ड ड्रिंक,हेल्थ ड्रिंक,पानी
+Personal Care:साबुन,शैम्पू,हेयर ऑयल,टूथपेस्ट,सैनिटरी पैड,शेविंग
+Cosmetic & Makeup:क्रीम/लोशन,लिपस्टिक,काजल,फेस पाउडर,नेल पॉलिश,परफ्यूम
+Baby Care:डायपर,बेबी फूड,बेबी साबुन/तेल,वाइप्स
+Home Care & Cleaning:डिटर्जेंट,बर्तन क्लीनर,फर्श/टॉयलेट क्लीनर,मच्छर भगाने वाले,झाड़ू/पोछा
+Clothing & Fashion:शर्ट,टी-शर्ट,जींस/पैंट,साड़ी,कुर्ती/सूट,बच्चों के कपड़े,जूते/चप्पल
+Electronics:मोबाइल,चार्जर/केबल,ईयरफोन,स्पीकर,बल्ब/लाइट,पंखा,किचन उपकरण
+Medicines:OTC दवा,फर्स्ट एड,विटामिन
+Restaurant Food:बिरयानी,रोटी/सब्ज़ी,फास्ट फूड,मिठाई,पेय`.split('\n').map(l=>{const [k,v]=l.split(':');return [k,v.split(',')]}));
+window.gkSub=p=>document.getElementById(p+'Sub')?.value||'';
+function add(p){
+  const cat=document.getElementById(p+'Cat');if(!cat||document.getElementById(p+'Sub')||!cat.closest('.gkwz'))return;
+  const l=document.createElement('label');l.className='field';l.innerHTML='<span>Sub Category *</span><select id="'+p+'Sub"></select>';
+  cat.closest('label').after(l);const s=l.querySelector('select');
+  const fill=()=>{s.innerHTML='';[['','— सब-कैटेगरी चुनें —'],...(S[cat.value]||[]).map(x=>[x,x]),['अन्य','अन्य']].forEach(([v,t])=>s.add(new Option(t,v)))};
+  cat.addEventListener('change',fill);fill();
+  const card=cat.closest('.gkwz'),reset=card.gkReset;card.gkReset=()=>{reset();fill()};
+}
+const run=()=>{add('sp');add('ap')};
+new MutationObserver(run).observe(document.body,{childList:true,subtree:true});run();
 })();
 </script>
 </body>
